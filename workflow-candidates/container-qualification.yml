@@ -1,0 +1,76 @@
+# FAIL-CLOSED DRAFT: false condition and placeholders must remain until a separately reviewed immutable image exists.
+# REVIEW ONLY. Registration and dispatch require separate approval; digest bytes must be authenticated first.
+name: Disposable host qualification (generic only)
+on:
+  workflow_dispatch:
+    inputs:
+      qualification_authorized:
+        description: 'Zero incremental cost, public generic logs and qualification-only execution approved'
+        required: true
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  qualify:
+    if: ${{ false && inputs.qualification_authorized && github.repository == 'danwiz/wisdom-engineering-runtime-lab' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.actor == 'danwiz' && github.triggering_actor == 'danwiz' && github.event.repository.visibility == 'public' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify candidate boundary (no project source, no PostgreSQL)
+        shell: bash
+        env:
+          DEBIAN_DIGEST: UNADMITTED_REMEDIATED_MANIFEST_REQUIRED
+          EXPECTED_IMAGE_ID: UNADMITTED_REMEDIATED_CONFIG_REQUIRED
+        run: |
+          set -euo pipefail
+          [[ "$DEBIAN_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image="UNADMITTED_REMEDIATED_IMAGE_REPOSITORY@$DEBIAN_DIGEST"
+          echo 'QUALIFICATION ONLY — NOT INDEPENDENT APPROVAL'
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" -ne 0
+          test "$(uname -m)" = x86_64
+          docker version --format '{{.Server.Version}}'
+          docker pull --platform linux/amd64 "$image"
+          test "$(docker image inspect --format '{{.Id}}' "$image")" = "$EXPECTED_IMAGE_ID"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+          # Separate throwaway outer marker; never mount it into the container.
+          host_dir=$(mktemp -d /tmp/wt-seos-qualify.XXXXXXXX)
+          trap 'rm -rf -- "$host_dir"' EXIT
+          chmod 755 "$host_dir"
+          printf '%s\n' 'outer synthetic marker' > "$host_dir/outer"
+          chmod 644 "$host_dir/outer"
+          test -r "$host_dir/outer"
+          host_pidns=$(readlink /proc/self/ns/pid)
+          host_mntns=$(readlink /proc/self/ns/mnt)
+          host_netns=$(readlink /proc/self/ns/net)
+          host_marker="$host_dir/outer"
+          docker run --rm --pull never --platform linux/amd64 --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges --pid private --ipc private \
+            --user 65534:65534 --pids-limit 64 --memory 512m --cpus 1 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,mode=1777,size=16m --entrypoint /bin/sh \
+            "$image" -eu -c '
+              . /etc/os-release
+              test "$ID" = debian
+              test "$VERSION_ID" = 13
+              test "$(uname -m)" = x86_64
+              test "$(id -u)" = 65534
+              test ! -r "$1"
+              test "$(readlink /proc/self/ns/pid)" != "$2"
+              test "$(readlink /proc/self/ns/mnt)" != "$3"
+              test "$(readlink /proc/self/ns/net)" != "$4"
+              test "$(ls -1 /sys/class/net)" = lo
+              grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status
+              grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+              test ! -S /var/run/docker.sock
+              grep -Eq "^Seccomp:[[:space:]]+2$" /proc/self/status
+              grep -Eq "^CapBnd:[[:space:]]+0+$" /proc/self/status
+              grep -Eq "^[^ ]+ / [^ ]+ ro(,| )" /proc/mounts
+              test ! -w /etc
+              test -z "${GITHUB_TOKEN+x}${GH_TOKEN+x}${ACTIONS_RUNTIME_TOKEN+x}${ACTIONS_ID_TOKEN_REQUEST_TOKEN+x}"
+              test -z "${AWS_ACCESS_KEY_ID+x}${AZURE_CLIENT_SECRET+x}${GOOGLE_APPLICATION_CREDENTIALS+x}"
+              printf "%s\n" "inner synthetic marker" > /tmp/wt-seos-inner-marker
+              test -s /tmp/wt-seos-inner-marker
+              printf "%s\n" "PASS: Debian 13 / unprivileged / marker / namespaces / network / capability checks"
+            ' qualification "$host_marker" "$host_pidns" "$host_mntns" "$host_netns"
+          test -r "$host_marker"
+          echo 'STOP: reviewer must assess provider boundary, credential isolation, image provenance and costs. No native acceptance.'

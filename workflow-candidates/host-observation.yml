@@ -1,0 +1,36 @@
+# REVIEW ONLY: register on verified default branch only after separate approval.
+name: Disposable hosted VM observation (generic only)
+on:
+  workflow_dispatch:
+    inputs:
+      qualification_authorized:
+        description: 'Separate authorization for zero-cost generic host observation'
+        required: true
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: generic-host-observation
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: ${{ inputs.qualification_authorized && github.event_name == 'workflow_dispatch' && github.repository == 'danwiz/wisdom-engineering-runtime-lab' && github.actor == 'danwiz' && github.triggering_actor == 'danwiz' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event.repository.visibility == 'public' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Observe runner without launching containers or projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          test "$(id -u)" -ne 0
+          test "$(uname -m)" = x86_64
+          printf 'run=%s attempt=%s commit=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA"
+          printf 'runner_image=%s image_version=%s\n' "${ImageOS:-unreported}" "${ImageVersion:-unreported}"
+          . /etc/os-release
+          printf 'host_os=%s version=%s\n' "$ID" "$VERSION_ID"
+          printf 'kernel=%s uid=%s\n' "$(uname -r)" "$(id -u)"
+          docker version --format '{{.Server.Version}}'
+          printf 'HOST OBSERVATION ONLY; no image pulled, no container launched, no private inputs, no native acceptance.\n'

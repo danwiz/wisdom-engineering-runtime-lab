@@ -1,0 +1,9 @@
+# Security and governance baseline (proposed)
+
+- Public generic content only; never attach confidential evidence or credentials to issues, commits, logs or artifacts. Use an independently approved private reporting channel for sensitive findings.
+- Standard GitHub-hosted runner only. No self-hosted runners, larger runners, secrets, environment credentials, OIDC, checkout, external actions, package publishing, caches, artifacts, or deployment in qualification jobs.
+- `permissions: {}` per workflow; restrict repository default token to read-only; keep Actions PR creation/approval disabled. Require approval of all external contributors. Restrict allowed actions and require full SHA pins if third-party actions are introduced. Verify actual saved settings before any registration; none of these settings is claimed applied by this document.
+- Establish a reviewed default-branch ruleset (no force-push/deletion; required PR review when an independent reviewer is available). No bypass or merge without explicit governance authorization. Keep new repository free of automatic workflows. Recheck the actual default branch and settings; do not change existing repositories.
+- Keep account-level zero-dollar hard stops; no paid storage, cache, runners or services. Verify before and after execution; any blocked run remains blocked.
+- Image admission: authenticated immutable base, complete package inventory, current vulnerability review, exact repaired image digest, independent reviewer receipt. No mutable image tag, user-supplied image substitution, or unreviewed package scripts.
+- Record workflow SHA, run ID, runner image/version, job logs, sanitized actual boundary results and billing observations. A provider VM is the outer boundary; a container is a separate defense-in-depth boundary, not an independent hardware VM. Review credential, filesystem, process and network isolation before admitting native work. All release gates remain separate.
